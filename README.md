@@ -52,21 +52,18 @@ The datasets were cleaned, transformed, and merged at the country level to creat
 
 ## Machine Learning
 
-The following regression models were evaluated:
+The dashboard trains and compares six regression models:
 
 - Linear Regression
+- Ridge Regression
+- Support Vector Regression (RBF kernel)
 - Random Forest Regressor
+- Extra Trees Regressor
 - Gradient Boosting Regressor
 
-Missing feature values were handled using median imputation. Model performance was evaluated using a train-test split and cross-validation.
+Missing feature values are handled with median imputation inside each model pipeline. Ridge Regression and Support Vector Regression also use feature scaling. Every model is evaluated on the same 80/20 train-test split and with five-fold cross-validation. The dashboard ranks models by mean cross-validation R² and lets users select any trained model for country predictions and what-if scenarios. Model scores are calculated from the current dataset when the app starts rather than stored as hard-coded values.
 
-| Model | Test R² | Test MAE | CV Mean R² |
-|---|---:|---:|---:|
-| Linear Regression | 0.666 | 6.36 | 0.577 |
-| Random Forest | **0.695** | **5.53** | **0.621** |
-| Gradient Boosting | 0.673 | 5.69 | 0.576 |
-
-**Random Forest** was selected as the final model because it achieved the strongest overall predictive performance among the evaluated models.
+The top-ranked model is selected from the calculated cross-validation results, so the best model can change when the data or model results change.
 
 ## Interactive Dashboard
 
@@ -78,7 +75,7 @@ The dashboard includes:
 - **Country Explorer:** Country-level socioeconomic and environmental indicators alongside actual and predicted EPI scores.
 - **World Map:** An interactive global visualization of EPI, air quality, waste management, and environmental health.
 - **Model Performance:** Comparison of the evaluated regression models and their performance metrics.
-- **What-if Simulator:** Allows users to modify socioeconomic indicators and explore the EPI predictions produced by the trained model.
+- **What-if Simulator:** Allows users to modify socioeconomic indicators and explore predictions from their selected trained model.
 
 > The simulator reflects patterns learned from the dataset and should not be interpreted as estimating causal effects.
 
@@ -95,6 +92,7 @@ environmental-performance-analysis/
 │   └── merged_data.csv
 ├── models/
 │   └── rf_pipeline.joblib
+├── model_training.py
 ├── app.py
 ├── environmental_analysis.ipynb
 ├── requirements.txt
@@ -102,10 +100,11 @@ environmental-performance-analysis/
 └── README.md
 ```
 
-- **environmental_analysis.ipynb:** Data preparation, exploratory analysis, statistical analysis, and machine learning workflow.
+- **environmental_analysis.ipynb:** Data preparation, exploratory analysis, statistical analysis, and the original three-model comparison.
 - **app.py:** Streamlit dashboard application.
+- **model_training.py:** Shared model pipelines, training, and evaluation logic for the dashboard.
 - **data/:** Environmental and socioeconomic datasets used in the project.
-- **models/:** Exported machine learning pipeline used by the dashboard.
+- **models/:** Previously exported Random Forest pipeline; the dashboard now trains and selects among the six models in `model_training.py`.
 - **requirements.txt:** Python dependencies required to run the application.
 - **.streamlit/config.toml:** Streamlit theme configuration.
 

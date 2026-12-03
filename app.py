@@ -1,9 +1,9 @@
 import streamlit as st
 import pandas as pd
-import joblib
 import numpy as np
 import plotly.express as px
 import pycountry
+from model_training import FEATURE_COLUMNS, train_and_evaluate
 
 st.set_page_config(
     page_title="Global EPI Insights",
@@ -12,10 +12,25 @@ st.set_page_config(
 )
 
 merged_data = pd.read_csv("data/merged_data.csv")
-model = joblib.load("models/rf_pipeline.joblib")
+merged_data["log_GDP"] = np.log(merged_data["GDP"])
+
+
+@st.cache_resource(show_spinner="Training and comparing six regression models...")
+def get_model_results(data):
+    return train_and_evaluate(data)
+
+
+performance_df, trained_models = get_model_results(merged_data)
+best_model_name = performance_df.iloc[0]["Model"]
 st.sidebar.title("Environmental Performance")
 st.sidebar.caption("Socioeconomic Development Dashboard")
 page = st.sidebar.radio("Navigation", ["Overview", "Country Explorer", "World Map", "Model Performance", "What-if Simulator"])
+selected_model_name = st.sidebar.selectbox(
+    "Prediction model",
+    performance_df["Model"].tolist(),
+    index=performance_df["Model"].tolist().index(best_model_name),
+)
+model = trained_models[selected_model_name]
 if page == "Overview":
     st.header("Overview")
     st.write('This dashboard explores the relationship between socioeconomic indicators and environmental performance across countries.')
@@ -25,12 +40,13 @@ if page == "Overview":
     with col2:
         st.metric("Average EPI", round(merged_data['EPI.new'].mean(), 2))
     with col3:
-        st.metric("Best Test R²", 0.695)
+        st.metric("Top Model Test R²", f"{performance_df.iloc[0]['Test R²']:.3f}", best_model_name)
     st.subheader("Key Findings")
 
-    st.markdown("""
+    st.markdown(f"""
     - Economic prosperity showed the strongest relationship with environmental performance.
-    - Random Forest achieved the best predictive performance among the evaluated models.
+    - **{best_model_name}** currently ranks highest by five-fold cross-validation R².
+    - Six regression models are evaluated on the same train-test split and cross-validation folds.
     - Urbanization was moderately associated with environmental performance and related dimensions.
     - Employment indicators showed little direct association with overall EPI.
     """)
@@ -62,17 +78,11 @@ elif page == "Country Explorer":
     with col4:
         st.metric("Urban Population (%)", f"{country_data['Urban Population'].iloc[0]:.2f}%")
 
-    log_gdp = np.log(country_data["GDP"].iloc[0])
-    country_features = pd.DataFrame({
-        "log_GDP": [log_gdp],
-        "Secondary_enrollment": [country_data["Secondary_enrollment"].iloc[0]],
-        "Urban Population": [country_data["Urban Population"].iloc[0]],
-        "Employment_rate": [country_data["Employment_rate"].iloc[0]],
-        "Unemployment": [country_data["Unemployment"].iloc[0]]})
+    country_features = country_data[FEATURE_COLUMNS]
 
     predicted_epi = model.predict(country_features)[0]
     prediction_error = epi_score - predicted_epi
-    st.subheader("Model Prediction")
+    st.subheader(f"{selected_model_name} Prediction")
     actual_col, predicted_col, error_col = st.columns(3)
 
     with actual_col:
@@ -129,33 +139,44 @@ elif page == "World Map":
 
 elif page == "Model Performance":
     st.header("Model Performance")
+    selected_performance = performance_df.loc[
+        performance_df["Model"] == selected_model_name
+    ].iloc[0]
     r2_col, mae_col, cv_col = st.columns(3)
 
     with r2_col:
-        st.metric("Test R²", 0.695)
+        st.metric("Test R²", f"{selected_performance['Test R²']:.3f}")
 
     with mae_col:
-        st.metric("Test MAE", 5.53)
+        st.metric("Test MAE", f"{selected_performance['Test MAE']:.2f}")
 
     with cv_col:
-        st.metric("CV Mean R²", 0.621)
+        st.metric("CV Mean R²", f"{selected_performance['CV Mean R²']:.3f}")
 
-    st.write("**Selected Model:** Random Forest")
+    st.write(f"**Top-ranked model by CV Mean R²:** {best_model_name}")
 
-    performance_df = pd.DataFrame({"Model" : ["Linear Regression", "Random Forest", 
-                                    "Gradient Boosting"], "Test R²" : [0.666, 0.695, 0.673],
-                                      "Test MAE" : [6.36, 5.53, 5.69], "CV Mean R²" : [0.577284, 0.621091, 0.575513]})
     st.subheader("Model Comparison")
-    fig = px.bar(data_frame = performance_df,x = "Model",y = "Test R²", text = "Test R²", color = "Model",
+    fig = px.bar(data_frame=performance_df, x="Model", y="Test R²", text="Test R²", color="Model",
                 color_discrete_map = {
         "Linear Regression": "#5B4B8A",
+        "Ridge Regression": "#8A78B5",
+        "Support Vector Regression": "#B49AE8",
         "Random Forest": "#9767FF",
+        "Extra Trees": "#48A999",
         "Gradient Boosting": "#5B4B8A"})
     fig.update_layout(
     height=300,
     margin=dict(t=30, b=20), showlegend=False)
     st.plotly_chart(fig)
-    st.dataframe(performance_df)
+    st.dataframe(
+        performance_df.style.format({
+            "Test R²": "{:.3f}",
+            "Test MAE": "{:.2f}",
+            "CV Mean R²": "{:.3f}",
+            "CV Std R²": "{:.3f}",
+        }),
+        use_container_width=True,
+    )
 
 elif page == "What-if Simulator":
     st.header("What-if Simulator")
